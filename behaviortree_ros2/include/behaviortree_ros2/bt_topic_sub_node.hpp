@@ -14,12 +14,11 @@
 
 #pragma once
 
+#include <behaviortree_cpp/action_node.h>
 #include <memory>
 #include <string>
 #include <rclcpp/executors.hpp>
 #include <rclcpp/allocator/allocator_common.hpp>
-#include "behaviortree_cpp/condition_node.h"
-#include "behaviortree_cpp/bt_factory.h"
 
 #include "behaviortree_ros2/ros_node_params.hpp"
 #include <boost/signals2.hpp>
@@ -42,7 +41,7 @@ namespace BT
  * 2. Otherwise, use the value in RosNodeParams::default_port_value
  */
 template <class TopicT>
-class RosTopicSubNode : public BT::ConditionNode
+class RosTopicSubNode : public BT::ActionNodeBase
 {
 public:
   // Type definitions
@@ -155,6 +154,9 @@ public:
     return false;
   }
 
+  /// The default halt() implementation.
+  void halt() override;
+
 private:
   bool createSubscriber(const std::string& topic_name);
 };
@@ -187,7 +189,7 @@ template <class T>
 inline RosTopicSubNode<T>::RosTopicSubNode(const std::string& instance_name,
                                            const NodeConfig& conf,
                                            const RosNodeParams& params)
-  : BT::ConditionNode(instance_name, conf), node_(params.nh)
+  : BT::ActionNodeBase(instance_name, conf), node_(params.nh)
 {
   // check port remapping
   auto portIt = config().input_ports.find("topic_name");
@@ -315,12 +317,21 @@ inline NodeStatus RosTopicSubNode<T>::tick()
     return status;
   };
   sub_instance_->callback_group_executor.spin_some();
-  auto status = CheckStatus(onTick(last_msg_));
+  auto status = onTick(last_msg_);
   if(!latchLastMessage())
   {
     last_msg_.reset();
   }
   return status;
+}
+
+template <class T>
+inline void RosTopicSubNode<T>::halt()
+{
+  if(status() == NodeStatus::RUNNING)
+  {
+    resetStatus();
+  }
 }
 
 }  // namespace BT
